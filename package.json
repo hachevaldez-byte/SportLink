@@ -1,0 +1,32 @@
+{
+  "name": "rostersport-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RosterSport - Plataforma Multi-Deporte de Registro, Gestión de Torneos, Control de Jugadores y Cobros",
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web",
+    "apps/mobile"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace=@rostersport/api run dev",
+    "dev:web": "npm --workspace=@rostersport/web run dev",
+    "dev:mobile": "npm --workspace=@rostersport/mobile run start",
+    "build:shared": "npm --workspace=@rostersport/shared run build",
+    "build:api": "npm --workspace=@rostersport/api run build",
+    "build:web": "npm --workspace=@rostersport/web run build",
+    "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "typecheck": "npm --workspace=@rostersport/shared run typecheck && npm --workspace=@rostersport/api run typecheck && npm --workspace=@rostersport/web run typecheck && npm --workspace=@rostersport/mobile run typecheck",
+    "test:unit": "npm --workspace=@rostersport/shared run test",
+    "test:integration": "npm --workspace=@rostersport/api run test",
+    "test": "npm run test:unit && npm run test:integration",
+    "db:generate": "npm --workspace=@rostersport/api run db:generate",
+    "db:migrate": "npm --workspace=@rostersport/api run db:migrate",
+    "db:deploy": "npm --workspace=@rostersport/api run db:deploy",
+    "db:seed": "npm --workspace=@rostersport/api run db:seed"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

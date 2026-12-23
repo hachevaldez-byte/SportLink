@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "RosterSport",
+    "slug": "rostersport",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "rostersport",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#17211E"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.rostersport.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "RosterSport usa la cámara para escanear códigos QR de credenciales y capturar fotografías o documentos de jugadores.",
+        "NSPhotoLibraryUsageDescription": "RosterSport accede a tus fotos para cargar la foto y documentos del jugador."
+      }
+    },
+    "android": {
+      "package": "com.rostersport.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#17211E"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.POST_NOTIFICATIONS"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Permite a RosterSport usar la cámara para escanear credenciales QR."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Permite a RosterSport seleccionar fotos y documentos del jugador.",
+          "cameraPermission": "Permite a RosterSport tomar la foto del jugador y sus documentos."
+        }
+      ],
+      "expo-notifications",
+      "expo-secure-store",
+      "expo-sqlite"
+    ],
+    "extra": {
+      "apiUrl": "http://10.0.2.2:4001",
+      "webPortalUrl": "http://localhost:5173"
+    }
+  }
+}

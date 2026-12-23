@@ -1,0 +1,250 @@
+# Especificación de Proyecto: RosterSport — Plataforma Multi-Deporte de Registro, Gestión de Torneos, Control de Jugadores y Cobros
+
+Actúa como arquitecto de software full-stack senior. Diseña e implementa por fases **RosterSport**, una plataforma web y aplicación móvil (Android e iOS) profesional, ligera, escalable y multi-organización para gestionar torneos locales de **Béisbol/Sóftbol, Fútbol Soccer, Vóleibol y Flag Football**, resolviendo el cambio descontrolado de equipos mediante folios visibles, control por CURP protegida, autorizaciones, historial de movimientos, estadísticas configurables, sugerencia inteligente de rol de juegos, credenciales QR/PDF y gestión de cobros con abonos parciales.
+
+> **Terminología neutral y adaptable (regla de UX obligatoria):** No todos los deportes usan las palabras "cancha" ni "liga".
+> - Usa el nombre de marca desde una sola variable central (`APP_BRAND_NAME="RosterSport"`).
+> - Usa **`Organización`** (con etiqueta configurable por cuenta: *Liga*, *Circuito*, *Torneo*, *Comité* o *Promotora*) para el ente organizador de pago.
+> - Usa **`Sede / Espacio de juego`** internamente y etiquetas adaptativas por deporte en la interfaz: `Diamante / Campo` (Béisbol y Sóftbol), `Campo` (Fútbol 11/9/8/7 y Flag Football), `Cancha` (Vóleibol, Fútbol Rápido, Futsal, Fútbol Playa y Baseball5). Permite además nombrar cada espacio libremente (ej. *Campo 1*, *Diamante Norte*, *Cancha Central*).
+> - Etiquetas adaptativas para oficiales: `Umpire / Anotador` (Béisbol/Sóftbol), `Árbitro` (Fútbol/Vóleibol), `Oficial / Referee` (Flag Football).
+
+---
+
+## 1. Arquitectura, Stack Tecnológico y Base de Datos
+
+Organiza el proyecto en un **monorepo TypeScript end-to-end** (`/apps/api`, `/apps/web`, `/apps/mobile`, `/packages/shared`):
+
+- **Base de datos (reutilizar servidor PostgreSQL 19 existente):**
+  - Servidor local: `localhost:5432`, usuario `Hache`. **Nunca** incluir contraseñas reales en código, logs, seeds ni este repositorio.
+  - Crear una base de datos **independiente**: **`torneos_deportivos`** (no tocar ni mezclar con `examenes_escolares`).
+  - Incluir `apps/api/scripts/bootstrap.sql` (usando comillas dobles `"Hache"` si aplica en Windows) y `apps/api/scripts/setup-env.ps1` para generar `apps/api/.env` con secretos aleatorios y pedir la contraseña de forma oculta.
+  - Usar **Prisma ORM** con migraciones limpias e índices compuestos para rendimiento multi-organización.
+- **Backend (`/apps/api`):** Node.js (LTS) + TypeScript + **Fastify** + **Prisma ORM** + **Zod** + **Argon2id** + **JWT** (access + refresh tokens) + **WebSocket** (alertas y cambios en vivo) + **Swagger/OpenAPI** (`/docs`).
+  - Almacenamiento privado de archivos (`UPLOAD_STORAGE_DIR` fuera de carpetas públicas) mediante interfaz adaptadora (`StorageAdapter`: implementación local lista y preparada para migrar a S3/Cloudflare R2).
+  - Generación de documentos: **PDF** (credenciales CR80, reportes de adeudos) y **Excel/CSV** (`exceljs` para reportes de pagos y listados).
+  - Notificaciones: **Expo Push Notifications** + notificaciones internas en BD.
+  - Pagos de suscripción: adaptador modular para **Mercado Pago** controlado por *feature flag* (`MERCADOPAGO_ENABLED=false` por defecto) + flujo manual de activación por `super_admin`.
+- **Frontend Web (`/apps/web`):** React + Vite + TypeScript + Tailwind CSS + **Leaflet + OpenStreetMap** (vista previa gratuita de sedes, sin APIs de mapas de pago). **Contiene el 100% de las funciones del sistema.**
+- **App Móvil (`/apps/mobile`):** React Native + Expo (TypeScript) con **Development Build (`eas.json`)** para **Android e iOS** (cámara, escáner QR, SQLite/almacenamiento local offline, push notifications). **NO** asumir compatibilidad de módulos nativos con Expo Go.
+- **Paquete compartido (`/packages/shared`):** Constantes de marca/deportes/modalidades, etiquetas adaptativas, esquemas Zod, algoritmos puros (cálculo de ratings/Elo + bono de plantilla, desempates, elegibilidad por edad/fecha, generador de rol con atrasados y doble jornada, desglose de abonos, normalización de CURP/EXT y generador de folios).
+
+### `.env.example` mínimo (`/apps/api`)
+```env
+NODE_ENV=development
+PORT=4001
+APP_BRAND_NAME="RosterSport"
+DATABASE_URL="postgresql://Hache:CAMBIAR_PASSWORD@localhost:5432/torneos_deportivos?schema=public"
+JWT_ACCESS_SECRET="CAMBIAR_SECRETO_LARGO_1"
+JWT_REFRESH_SECRET="CAMBIAR_SECRETO_LARGO_2"
+STORAGE_DRIVER="local"
+UPLOAD_STORAGE_DIR="./storage_privado"
+MERCADOPAGO_ENABLED=false
+MERCADOPAGO_ACCESS_TOKEN=""
+MERCADOPAGO_WEBHOOK_SECRET=""
+```
+*(Incluir `.gitignore` excluyendo `.env`, `storage_privado`, `node_modules`, builds y certificados.)*
+
+---
+
+## 2. Identidad Visual, Paleta 60/30/10 y Diseño Profesional
+
+Inspirado en la estructura editorial de landing deportiva limpia y moderna (barra superior oscura → hero fotográfico con tarjeta superpuesta → comparativa de planes → franja oscura con 3 tarjetas de pilares → carrusel/grid de 3–4 tarjetas con banda inferior de color → formulario centrado con flancos de acento → footer oscuro):
+
+- **Distribución cromática aproximada 60 / 30 / 10:**
+  - **~60% `#F0EDDA`** (fondo principal crema cálido para lectura cómoda, paneles, tablas, estadísticas, formularios y tarjetas claras; tonos auxiliares sutiles como `#FAF8EE` para superficies elevadas/inputs y `#D6D1B8` para bordes suaves).
+  - **~30% `#17211E`** (barra superior fija, sidebar de paneles internos, footer, franja de pilares, encabezados de tabla y tipografía principal).
+  - **~10% `#15D49D`** (botones primarios, columna destacada del plan Anual, 1 tarjeta sólida en la franja oscura, bandas de título sobre fotos de deportes, flancos del formulario de contacto/registro, indicadores activos y badges de folio).
+- **Contraste obligatorio:** usar texto oscuro **`#17211E`** sobre fondos **`#15D49D`** (evitar texto blanco sobre menta por baja legibilidad). Reservar colores semánticos discretos (rojo, ámbar, azul) **únicamente** para alertas operativas (bloqueo por adeudo/conducta, jugador multi-equipo, sin CURP validada, tarjeta roja/sanción, pago vencido).
+- **Tipografía:** moderna y legible (ej. *Plus Jakarta Sans* o *Inter* para UI y *Oswald* / *Space Grotesk* o *Montserrat* bold para encabezados deportivos, usando `tabular-nums` en marcadores, estadísticas, montos y folios).
+- **Secciones de la página pública (`/`):**
+  1. Navbar fija (`#17211E`) con logo RosterSport, buscador global por **folio o nombre**, accesos a Torneos Públicos, Planes, Iniciar Sesión y menú móvil.
+  2. Hero con imagen deportiva de fondo y tarjeta superpuesta (`#FAF8EE`/`#F0EDDA`) con CTAs: **Buscar torneo / resultados**, **Registrar equipo gratis**, **Crear organización**.
+  3. **Planes para Organizaciones** en tabla comparativa (Mensual `#17211E` vs. Anual destacado `#15D49D` con texto `#17211E`), indicando claramente que **Equipos y Jugadores tienen registro gratuito**.
+  4. Franja oscura (`#17211E` + fotografía deportiva con overlay) con **3 pilares**: Control por CURP y folios · Rol semanal flexible y app para oficiales · Credenciales QR, cobros y métricas históricas.
+  5. Tarjetas fotográficas por deporte (Béisbol/Sóftbol, Fútbol Soccer, Vóleibol, Flag Football) con banda inferior `#15D49D` y texto `#17211E` que enlazan a torneos públicos activos.
+  6. Formulario centrado (contacto / solicitud de demo / alta rápida de organizador) en tarjeta clara con acentos laterales `#15D49D`.
+  7. Footer compacto en `#17211E`.
+
+---
+
+## 3. Estructura de Datos Core, Folios y Catálogo de Deportes
+
+### Jerarquía principal
+- **`Organización`** (cuenta de pago) → tiene **uno o varios `Torneos / Temporadas`** (activos o pasados).
+- **`Equipo / Club`** (registro gratuito independiente) → tiene **una o varias `Categorías del Equipo`** (inscritas en uno o varios torneos de distintas organizaciones, o creadas **sin liga/torneo**).
+- **`Jugador`** (expediente único global) → puede pertenecer a **múltiples categorías dentro del mismo Equipo/Club SIN alertas ni restricciones**.
+
+### Folios únicos siempre visibles
+Generar códigos cortos secuenciales, irrepetibles, indexados y mostrados permanentemente en tablas, cabeceras, buscador, cédulas, credenciales y URLs para distinguir nombres repetidos:
+- Organización: `ORG-0001`
+- Torneo/Temporada: `TOR-0001`
+- Equipo/Club: `EQP-0001`
+- Jugador: `JUG-000001`
+- Partido/Acta: `JGO-000001`
+- Cargo/Cobro: `COB-000001`
+
+### Catálogo de Deportes y Modalidades (pre-cargado vía seed y editable por `super_admin`)
+1. **Béisbol y afines:** Béisbol tradicional (9 jugadores, 7 o 9 entradas), Béisbol infantil (T-Ball, Coach Pitch, Machine Pitch, Pequeñas Ligas), Sóftbol Fastpitch, Sóftbol Slowpitch, Sóftbol Modificado, Baseball5.
+2. **Fútbol Soccer:** Fútbol 11, Fútbol 9, Fútbol 8, Fútbol 7, Fútbol 6, Fútbol Rápido (barda), Fútbol Sala (Futsal), Fútbol Playa.
+3. **Vóleibol:** Vóleibol de Sala (6v6), Vóleibol de Playa (2v2), Cuartetas (4v4), Tercias (3v3), Minivóley / Cachibol.
+4. **Flag Football (Tocho Bandera):** 5v5, 7v7, 8v8 (con o sin bloqueo configurable), 4v4, 9v9.
+
+Cada categoría de torneo y de equipo define:
+- Rama: `varonil` | `femenil` | `mixto`.
+- Regla de edad: `libre` | `rango_anos` (ej. 2014–2015) | `rango_fechas` (`fecha_nacimiento_min` a `fecha_nacimiento_max`).
+
+---
+
+## 4. Roles y Separación Exacta entre Web y App Móvil
+
+| Rol | Web (100% de funciones) | App Móvil (Android e iOS) |
+| :--- | :--- | :--- |
+| **Público (sin sesión)** | Buscador por folio/nombre, resultados, rol de juegos, ubicaciones, tablas, líderes de temporada e históricos de organización, ratings si son públicos. **JAMÁS exponer datos personales fuera de nombre, folio, equipo/categoría y estadísticas deportivas** (sin CURP, teléfono, fecha exacta, sangre ni documentos). | Consulta opcional pública de torneos/resultados/horarios/sedes sin iniciar sesión. |
+| **`super_admin`** | Administra organizaciones, planes, precios, días de gracia, pagos manuales, switch de Mercado Pago, catálogo de deportes/modalidades e **intervención auditada en disputas de bloqueo de jugadores**. | Sin gestión administrativa (mostrar aviso para usar la web). |
+| **`organizador`** | Crea y edita torneos/temporadas, categorías, sedes y mapas, estadísticas activas, oficiales/árbitros, revisión/rechazo de documentos y jugadores, rol semanal y doble jornada, actas/correcciones auditadas, alertas multi-equipo y sin CURP, cobros Organización→Equipo, históricos y visibilidad de ratings. | Solo vista informativa opcional (o aviso indicando que la administración completa se realiza en la web). |
+| **`arbitro` / `oficial`** | Acceso opcional limitado a sus partidos asignados. | **Core móvil:** captura de resultados y estadísticas según deporte y configuración del torneo (vinculado a su torneo autorizado), **soporte offline + sincronización**, y **escáner QR de credenciales**. |
+| **`equipo` / `club`** | Registro gratuito, perfil/logo, categorías (con o sin liga), banco general de jugadores, altas/bajas/bloqueos, autorizaciones de 2º equipo, credenciales digitales + **PDF CR80**, cobros Club→Jugador (si categoría tiene torneo), reportes CSV/Excel y PDF, estado de pagos a organizaciones. | Cargar/vincular jugadores (cámara para foto y documentos), revisar estadísticas, horarios de juegos, ubicaciones de campos/canchas y alertas/estado general. |
+| **`jugador`** | Perfil general, credencial digital QR, aprobar/rechazar solicitudes de vínculo y **aceptar nuevo equipo origen**, historial, juegos, estadísticas, sanciones y desglose de cobros/abonos/liquidaciones. | **Core móvil:** datos generales, credencial digital QR, juegos, horarios, ubicaciones, estadísticas, notificaciones push, solicitudes de vínculo y estado de cobros/abonos. |
+
+---
+
+## 5. Expediente de Jugador, Blindaje de CURP, Extranjeros, Bajas y Bloqueos
+
+### Registro y Menores de Edad
+- Campos del jugador: nombre completo, teléfono de contacto, fecha de nacimiento, sexo, tipo de sangre, CURP (o flujo extranjero/sin CURP), **2 documentos de identificación (imagen o PDF)** y **foto del jugador**.
+- **Banco general del club:** un equipo puede registrar jugadores **sin asignarlos todavía a una categoría**. Al crear una categoría con rama y filtro de años/fechas (o libre), la interfaz sugiere automáticamente **solo los jugadores elegibles** del banco del club para marcarlos e integrarlos con checkboxes.
+- **Menores de edad (< 18 años):** exigir captura de nombre y contacto de madre/padre/tutor y consentimiento explícito del aviso de privacidad y manejo de datos personales/documentos (guardar `version_aviso`, `fecha`, `ip`, `tutor_nombre`, `tutor_contacto`).
+
+### Blindaje de CURP y Privacidad entre Equipos (Opción B aprobada)
+- **Validar estructura oficial de CURP** (18 caracteres, consistencia de fecha y sexo).
+- Si la CURP **ya existe** en el sistema:
+  - **Nunca** mostrar teléfono, tipo de sangre, foto completa ni los 2 documentos a un equipo sin relación autorizada.
+  - Si el jugador está **liberado** (sin equipo activo y sin bloqueo): jalar datos básicos permitidos para facilitar el registro, **manteniendo enmascarados/protegidos los 2 documentos anteriores**.
+  - Si el jugador está **activo en otro equipo (Equipo A)**: mostrar únicamente **folio `JUG-...`, nombre/iniciales y estatus ("Activo en otro equipo")**.
+- **Regla de Equipo Origen vs. Segundo Equipo:**
+  - El **Equipo origen** puede ver la documentación del jugador (una vez que el jugador haya aceptado su vínculo).
+  - Un jugador puede jugar en **múltiples categorías dentro del mismo equipo sin alertas**.
+  - Para participar simultáneamente en un **Equipo B diferente**, requiere **autorización explícita del Equipo A** (generando alerta visible para las organizaciones correspondientes).
+  - **El Equipo B (no origen) NO puede ver la información sensible completa ni los 2 documentos de identificación** del jugador.
+  - **Cambio de Equipo origen (NO automático):** si Equipo A libera al jugador mientras participa en Equipo B, **Equipo B NO se convierte automáticamente en equipo origen**. Solo pasa a ser el nuevo equipo origen (con acceso a sus 2 documentos) si **Equipo B lo acepta como origen Y el jugador acepta explícitamente al Equipo B**.
+  - **Bloqueo estricto de misma llave:** un jugador **NO** puede pertenecer a dos equipos diferentes dentro del **mismo torneo y misma categoría**, **ni siquiera con autorización del primer equipo**.
+
+### Jugadores Extranjeros / Sin CURP
+- Permitir marcar "Sin CURP (extranjero / en trámite)" y exigir carga de **acta de nacimiento o pasaporte**.
+- Generar un identificador sintético interno único con prefijo **`EXT-`** (hash determinista de: nombre completo normalizado sin acentos + fecha de nacimiento + sexo + país de origen), marcado con `tipo_identificador: EXTRANJERO_SIN_CURP` (o `MENOR_SIN_CURP` si aplica).
+- Detectar duplicados tanto por coincidencia exacta del código `EXT-` como por similitud de nombre + fecha de nacimiento, disparando **alerta de revisión obligatoria** al organizador y mostrando etiqueta visible *"Sin CURP validada — revisión requerida"* en su ficha y credencial.
+
+### Revisión Documental por el Organizador
+- Los documentos se suben y el organizador del torneo puede revisarlos, **aprobarlos** o **rechazarlos con motivo** (si se rechaza un documento o jugador, queda marcado como no elegible en ese torneo hasta subsanar).
+
+### Desvinculación, Historial y Bloqueos
+- **Nunca eliminar datos:** al desvincular un jugador, se cierra la relación (`fecha_alta`, `fecha_baja`, motivo, `liberado_por`) conservando estadísticas, actas e historial de clubes previos (visible para organizadores para detectar rotación excesiva).
+- Si se desvincula **sin bloqueo**, puede registrarse de inmediato en otro equipo.
+- **Regla estricta de Bloqueo:**
+  - **Por adeudo:** el sistema **SOLO permite bloquear por adeudo si existe al menos un cargo registrado en la plataforma con `saldo_pendiente > 0`** para ese jugador con ese club (mostrando el saldo exacto vinculado). Si el club **no** registró el cobro en el sitio, **prohibir** elegir "adeudo" como motivo de bloqueo.
+  - **Por mal comportamiento / malos términos:** siempre permitido documentando motivo detallado (y evidencia/nota interna opcional).
+  - Mientras el bloqueo esté activo, el jugador tiene **impedido registrarse en cualquier otro equipo** de toda la plataforma.
+  - **Intervención de `super_admin`:** implementar flujo de solicitud/disputa y capacidad para que `super_admin` pueda **levantar o revisar un bloqueo** con auditoría obligatoria (actor, motivo, evidencia y fecha).
+
+---
+
+## 6. Módulos Financieros y de Cobros (3 Capas Separadas)
+
+### Capa A — Suscripción a la Plataforma (`super_admin` → `organización`)
+- Precios iniciales configurables desde panel `super_admin` (**estrategia competitiva de entrada**):
+  - **Plan Mensual:** `$699 MXN / mes`
+  - **Plan Anual:** `$6,490 MXN / año` (~`$541/mes`, ~23% de ahorro vs. 12 meses).
+- Incluir **prueba gratuita configurable** (ej. 30 días o límites demo) y **días de gracia** tras vencimiento. Al vencer fuera de gracia, la organización pasa a modo **solo lectura** (histórico público sigue visible, pero bloquea crear torneos/roles/capturas hasta renovar).
+- Flujo por defecto: **activación manual de pagos** por `super_admin` (transferencia/referencia).
+- Integración lista con **Mercado Pago** (preferencia/suscripción + webhook idempotente) desactivada por defecto con `MERCADOPAGO_ENABLED=false`.
+
+### Capa B — Cobros de la Organización hacia los Equipos (`organización` → `equipo`)
+- Tipos: `inscripcion`, `arbitraje`, `otro` (ej. credencialización/sanción económica).
+- **Generación automática de cargos de arbitraje:** al **publicar/finalizar el rol de juego** de una jornada/partido, generar en automático e **idempotente** (nunca duplicar si solo se cambia hora/campo) el cargo de arbitraje correspondiente a cada equipo programado usando la tarifa configurada por categoría (con reversión/ajuste auditado si un partido se cancela).
+- **Pagos parciales / abonos con desglose individual por cada cobro:**
+  - Cada cargo tiene tabla hija `abonos_cargo_organizacion` (fecha, monto, método, referencia, notas, registrado_por).
+  - Calcular dinámicamente `total_abonado`, `saldo_pendiente` y estado (`PENDIENTE` | `PARCIAL` | `LIQUIDADO` | `CANCELADO`).
+- **Bloqueo por adeudo configurable por la organización:** si un equipo tiene adeudo vencido/pendiente, la organización puede elegir **bloquearlo** (impedir su inclusión en el rol de juegos o marcarlo bloqueado en acta/app) o dejarlo como alerta.
+
+### Capa C — Cobros del Equipo hacia sus Jugadores (`equipo` → `jugador`)
+- **Regla estricta de habilitación:** este módulo **SOLO se habilita en categorías del equipo que estén inscritas en una organización/torneo**. Para categorías registradas *sin torneo/liga*, permanece **oculto y bloqueado en API**. Si el torneo ya finalizó, el módulo sigue abierto para liquidar adeudos pendientes de esa temporada.
+- Conceptos: mensualidad, arbitraje, inscripción a torneo, uniforme/otro.
+- **Pagos parciales / abonos con desglose por cada cobro** (`abonos_cargo_jugador`).
+- **Privacidad total:** los cargos y pagos quedan **estrictamente entre el club y cada jugador**. Ni el público ni otros clubes pueden verlos. (Los cargos con saldo pendiente > 0 son la única base válida para permitir al club un bloqueo por adeudo.)
+- **Notificaciones push e in-app:** al crear un cargo, al registrar un abono y al quedar *Liquidado*.
+- **Reporte descargable del club:** exportación **Excel/CSV y PDF** de pagos pendientes y liquidados con desglose por jugador, categoría y concepto.
+
+---
+
+## 7. Sedes, Mapas Gratuitos, Generador de Rol y Actas Offline
+
+### Sedes y Ubicaciones (sin costo de API)
+- Registrar por sede: nombre, dirección, coordenadas (`lat`, `lng`), número/lista de espacios de juego (con etiqueta adaptativa: Diamante/Campo/Cancha), notas de estacionamiento/acceso.
+- Mostrar mapa interactivo gratuito en web usando **OpenStreetMap + Leaflet** y botones directos en web/app para abrir en **Google Maps, Waze y Apple Maps**.
+
+### Generador Inteligente de Rol de Juegos (*Fixture*)
+- Formatos por categoría: todos contra todos (1 vuelta o ida/vuelta), fase de grupos y eliminación directa / playoffs.
+- Estados de partido: `PENDIENTE` (atrasado/sin programar), `PROGRAMADO`, `EN_VIVO`, `JUGADO`, `REPROGRAMADO`, `DEFAULT`.
+- **Flujo semanal flexible obligatorio:**
+  1. El organizador puede marcar con checkboxes **qué equipos sí jugarán esa semana** y pedir sugerencia **solo para ellos**.
+  2. **Prioridad a atrasados:** el algoritmo debe **priorizar primero los partidos `PENDIENTE`/`REPROGRAMADO` atrasados** entre equipos disponibles esa semana antes de proponer cruces nuevos de la jornada.
+  3. **Doble jornada opcional:** si el calendario está saturado, permitir activar una opción para que un equipo enfrente a **dos rivales diferentes** en la misma jornada/fecha.
+  4. El organizador acomoda libremente horarios y campos/canchas (con alertas visuales de empalmes de equipo, espacio o club en múltiples categorías).
+  5. Al **publicar el rol final**: (a) genera en automático los cargos de arbitraje Organización → Equipo (idempotentes), y (b) dispara notificaciones push/in-app a equipos y jugadores (también ante cualquier cambio posterior de fecha/hora/sede).
+
+### Captura de Actas por Oficiales / Árbitros y Sincronización Offline
+- El organizador crea cuentas/accesos de oficiales (`arbitro`) vinculados a uno o varios torneos o partidos.
+- En la app móvil, el oficial descarga su agenda de partidos asignados, valida plantillas escaneando el **QR de credenciales**, captura marcador y **solo las estadísticas habilitadas** por ese torneo.
+- **Modo offline real:** guardar eventos y acta localmente en SQLite/almacenamiento seguro del dispositivo con cola de sincronización idempotente (`client_event_id`) y manejo de conflictos al recuperar señal.
+- **Publicación oficial inmediata:** al finalizar el acta, el resultado y estadísticas se publican de inmediato como oficiales impactando tabla de posiciones y ratings. El **organizador** puede modificar/corregir un acta oficial posteriormente (guardando auditoría completa: antes/después, motivo, actor, fecha) y recalcular standings y ratings.
+- Incluir soporte para **default / walkover**, **tarjetas / sanciones / suspensiones** (alerta automática si intentan alinear a un suspendido).
+
+---
+
+## 8. Estadísticas Configurables, Históricos y Algoritmo de Rating/Dificultad
+
+### Estadísticas Seleccionables por Torneo (switches)
+Las pantallas de captura del árbitro, tablas públicas y líderes se adaptan dinámicamente según las estadísticas activadas en cada torneo:
+- **Béisbol / Sóftbol / Baseball5:** marcador por entradas; bateo: AB, H, 2B, 3B, HR, R, RBI, BB, SO, AVG; pitcheo: IP, H permitidos, ER, K, W/L, ERA.
+- **Fútbol Soccer (todas las modalidades):** goles (y penales si aplica), asistencias, autogoles, tarjetas amarillas, tarjetas rojas, faltas, atajadas / portería en cero, MVP.
+- **Vóleibol (todas las modalidades):** sets y puntos por set; puntos totales, remates efectivos (*kills*), aces, bloqueos, errores de saque/recepción, asistencias/colocaciones, defensas (*digs*).
+- **Flag Football (todas las modalidades):** marcador por mitades; pases completos/intentos, yardas por pase, TD (pase, carrera, recepción, defensivo), conversiones (1 y 2 pts), recepciones, INT, sacks, tacleos/banderas quitadas, pases defendidos.
+
+Incluir **tablas de posiciones con criterios de desempate configurables por deporte** y **registro histórico por organización** (líderes por temporada individual y líderes históricos acumulados entre todos los torneos de la misma organización, filtrables por deporte, modalidad y categoría/rama).
+
+### Algoritmo de Rating y Dificultad (por deporte + modalidad)
+Calculado de forma transparente y explicable, con **visibilidad configurable por organización** (público o solo interno):
+1. **Rating de Equipo (Elo base `1200` + Fortaleza de Plantilla):**
+   - Actualizar Elo en cada partido oficial según resultado y rating del rival (con tope en el factor de margen de anotación para evitar premiar palizas desmedidas).
+   - Sumar un **bono de fortaleza de plantilla** (con tope configurable) derivado de los **jugadores mejor evaluados activos** en ese equipo para ese torneo: tener uno o más jugadores élite eleva el rating efectivo/dificultad de enfrentar a ese equipo.
+2. **Nivel de Categoría:** promedio ponderado del rating efectivo de sus equipos + índice de competitividad (% de partidos cerrados).
+3. **Dificultad del Torneo:** combinación del rating promedio de sus categorías, volumen de equipos/partidos y continuidad de temporadas previas.
+4. **Rating de Jugador (`0–100` y niveles: *En calibración / Inicial / Competitivo / Avanzado / Élite*):**
+   - Índice compuesto usando **únicamente** las estadísticas activadas en ese torneo, normalizado frente al promedio de su categoría y multiplicado por el **factor de dificultad de la categoría/torneo**.
+   - Mostrar estado *En calibración* hasta cumplir un mínimo configurable de partidos (ej. 3–5).
+   - Guardar snapshots/recalcular limpiamente si el organizador corrige un acta oficial.
+
+---
+
+## 9. Credenciales Digitales con QR y Exportación PDF (CR80)
+
+- Generables desde el panel del equipo (web) y visibles en formato digital en web/app del jugador.
+- Datos visibles en la credencial: **foto, nombre completo, folio `JUG-...`, tipo de sangre, fecha de registro con el club, logotipo y folio `EQP-...` del club, torneos y categorías en las que participa**, etiqueta *"Sin CURP validada"* cuando corresponda, y **código QR verificable**.
+- **Privacidad en credencial y QR:** ocultar o enmascarar CURP y teléfono en el PDF; el endpoint que responde al escaneo del QR desde la app del oficial (autenticado y vinculado al torneo) muestra foto + estatus de elegibilidad/sanción/bloqueo en ese equipo y categoría (sin exponer los 2 documentos ni adeudos privados del club).
+- Exportación **PDF individual** y **por equipo completo** en formato tarjeta estándar **CR80 (`85.6 mm × 53.98 mm`)** con guías discretas de corte para impresión.
+
+---
+
+## 10. Entregables por Fases (Ejecutar y Verificar en Orden)
+
+Antes de escribir código, muestra la estructura de carpetas del monorepo y valida si hay algún conflicto de versiones en el entorno Windows local.
+
+1. **Fase 1 — Infraestructura, BD y Auth:** Monorepo, `setup-env.ps1`, `bootstrap.sql` para **`torneos_deportivos`** en PostgreSQL 19 (usuario `"Hache"`), migraciones Prisma, catálogo de deportes/modalidades, seed inicial de `super_admin` (contraseña interactiva), folios automáticos, auth JWT multi-rol y Swagger.
+2. **Fase 2 — Jugadores, CURP Protegida, Extranjeros y Bloqueos:** Banco general de jugadores, sugerencia automática al crear categoría por rama y rango de edad/fechas, consentimiento de menores, almacenamiento privado (`StorageAdapter`), detección de CURP y código sintético `EXT-`, flujo Equipo origen vs. 2º equipo (cambio de origen solo con doble aceptación), bajas con historial, bloqueos por adeudo validado o mal comportamiento e intervención de `super_admin`.
+3. **Fase 3 — Organizaciones, Torneos, Rol de Juegos y Cobros (3 capas):** Planes/suscripción (`$699`/`$6,490` editables + Mercado Pago detrás de flag apagado), sedes con Leaflet/OSM + enlaces a mapas, switches de estadísticas, generador semanal de rol (prioridad a atrasados + equipos disponibles + doble jornada), cargos automáticos de arbitraje al publicar rol final, cobros Organización→Equipo (bloqueo configurable) y cobros Club→Jugador (habilitado solo con torneo, abonos parciales con desglose, privacidad, push y exportación CSV/PDF).
+4. **Fase 4 — Frontend Web Completo (Diseño 60/30/10 `#F0EDDA` / `#17211E` / `#15D49D`):** Landing pública fiel a la estructura visual definida, buscador público por folio sin filtrar datos personales, paneles de `super_admin`, `organizador`, `equipo` (incluyendo PDF CR80), `jugador` y soporte web para `arbitro`; líderes de temporada, históricos y ratings configurables.
+5. **Fase 5 — App Móvil Android/iOS (React Native + Expo Development Build):** Navegación separada por rol (`arbitro` con captura offline + escáner QR; `equipo` con alta/vínculo, cámara, horarios, sedes y estadísticas; `jugador` con credencial QR, juegos, sedes, estadísticas, autorizaciones y cobros), push notifications y bloqueo/redirección para administración de torneos hacia la web.
+6. **Fase 6 — Pruebas Automatizadas y Documentación:**
+   - Unit tests (`@rostersport/shared`): Elo + bono por plantilla, rating de jugador normalizado por dificultad, generador de rol (atrasados + doble jornada + empalmes), elegibilidad por fecha/rama, validación CURP / `EXT-`, abonos parciales y saldos.
+   - Integration tests contra **`torneos_deportivos`** en PostgreSQL 19: privacidad CURP, doble equipo misma llave bloqueado, no cambio automático de equipo origen, bloqueo por adeudo rechazado sin cargo registrado, cobros Club→Jugador ocultos sin torneo, generación idempotente de arbitraje al publicar rol, corrección auditada de acta y no filtración de datos personales en endpoints públicos.
+   - `README.md` con comandos exactos en **Windows / PowerShell**, configuración de Expo Dev Build (`eas.json`) y guía de pruebas manuales.

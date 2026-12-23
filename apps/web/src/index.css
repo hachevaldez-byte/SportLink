@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #F0EDDA;
+    color: #17211E;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+
+  h1, h2, h3, .font-sport {
+    font-family: 'Oswald', 'Plus Jakarta Sans', sans-serif;
+    letter-spacing: 0.01em;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.rs-card {
+  @apply bg-ivory-elevated border border-ivory-border rounded-xl shadow-sm;
+}
+
+.rs-btn-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg bg-mint px-4 py-2.5 text-sm font-bold text-piano transition hover:bg-mint-hover disabled:opacity-50;
+}
+
+.rs-btn-dark {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg bg-piano px-4 py-2.5 text-sm font-semibold text-ivory-elevated transition hover:bg-piano-soft disabled:opacity-50;
+}
+
+.rs-btn-outline {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg border border-piano/30 bg-ivory-elevated px-4 py-2.5 text-sm font-semibold text-piano transition hover:bg-ivory disabled:opacity-50;
+}
+
+.rs-input {
+  @apply w-full rounded-lg border border-ivory-border bg-ivory-elevated px-3.5 py-2.5 text-sm text-piano placeholder:text-piano/45 focus:border-piano focus:outline-none focus:ring-2 focus:ring-mint/50;
+}
+
+.rs-folio {
+  @apply inline-flex items-center rounded bg-mint px-2 py-0.5 text-xs font-bold tracking-wide text-piano tabular-nums;
+}
